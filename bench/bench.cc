@@ -134,8 +134,19 @@ static void int_rows(std::mt19937_64& rng) {
 		for (int i = 0; i < 1024; ++i) {
 			switch (k.kind) {
 				case 0: v.push_back(std::to_string(rng() % 1000000000)); break;
-				case 1: v.push_back(std::to_string(rng() >> (rng() % 45))); break;
-				default: { char b[24]; auto r = std::to_chars(b, b + 24, rng() >> (rng() % 45), 16); v.emplace_back(b, r.ptr); }
+				case 1: {
+					const auto bits = rng();
+					const auto shift = rng() % 45;
+					v.push_back(std::to_string(bits >> shift));
+					break;
+				}
+				default: {
+					const auto bits = rng();
+					const auto shift = rng() % 45;
+					char b[24];
+					auto r = std::to_chars(b, b + 24, bits >> shift, 16);
+					v.emplace_back(b, r.ptr);
+				}
 			}
 		}
 		int e;
@@ -254,16 +265,32 @@ int main(int argc, char** argv) {
 	}
 	Pool v;
 	auto fill = [&](auto gen) { v.clear(); for (int i = 0; i < 1024; ++i) { v.push_back(gen()); } return v; };
-	fp_row<double>("stod 1.234-like (short)", fill([&] { return std::to_string(rng() % 100000) + "." + std::to_string(rng() % 1000); }));
+	fp_row<double>("stod 1.234-like (short)", fill([&] {
+		const auto whole = rng() % 100000;
+		const auto frac = rng() % 1000;
+		return std::to_string(whole) + "." + std::to_string(frac);
+	}));
 	fp_row<double>("stod 1-9 digit integers", fill([&] { return std::to_string(rng() % 1000000000); }));
 	fp_row<double>("stod 17 digits (x/7)", fill([&] { return to_s(static_cast<double>(rng() % 100000000) / 7.0, "%.17g"); }));
-	fp_row<double>("stod 17 digits, any exponent", fill([&] { return to_s(std::ldexp(static_cast<double>(rng() >> 11), static_cast<int>(rng() % 200) - 150), "%.17g"); }));
+	fp_row<double>("stod 17 digits, any exponent", fill([&] {
+		const auto mantissa = static_cast<double>(rng() >> 11);
+		const auto exponent = static_cast<int>(rng() % 200) - 150;
+		return to_s(std::ldexp(mantissa, exponent), "%.17g");
+	}));
 	fp_row<double>("stod shortest repr (JSON-like)", fill([&] {
 		char b[40];
-		auto r = std::to_chars(b, b + sizeof b, std::ldexp(static_cast<double>(rng() >> 11), -static_cast<int>(rng() % 70)));
+		const auto mantissa = static_cast<double>(rng() >> 11);
+		const auto exponent = -static_cast<int>(rng() % 70);
+		auto r = std::to_chars(b, b + sizeof b, std::ldexp(mantissa, exponent));
 		return std::string(b, r.ptr);
 	}));
-	fp_row<double>("stod 1.5e-7-like", fill([&] { return std::to_string(1 + rng() % 9) + "." + std::to_string(rng() % 100) + "e" + (rng() & 1 ? "-" : "+") + std::to_string(rng() % 30); }));
+	fp_row<double>("stod 1.5e-7-like", fill([&] {
+		const auto lead = 1 + rng() % 9;
+		const auto frac = rng() % 100;
+		const auto sign = rng() & 1 ? "-" : "+";
+		const auto exp = rng() % 30;
+		return std::to_string(lead) + "." + std::to_string(frac) + "e" + sign + std::to_string(exp);
+	}));
 	// Long mantissas: n random digits with a decimal point among the first 250 (so the value is in range:
 	// a result that overflows goes to strtod, which reports ERANGE) and, half the time, an exponent.
 	auto digits = [&](int lo, int hi) {
@@ -282,25 +309,58 @@ int main(int argc, char** argv) {
 	fp_row<double>("stod 25-40 digits", fill(digits(25, 40)));
 	fp_row<double>("stod 100 digits", fill(digits(100, 100)));
 	fp_row<double>("stod 800 digits", fill(digits(800, 800)));
-	fp_row<float>("stof 1.234-like (short)", fill([&] { return std::to_string(rng() % 100000) + "." + std::to_string(rng() % 1000); }));
+	fp_row<float>("stof 1.234-like (short)", fill([&] {
+		const auto whole = rng() % 100000;
+		const auto frac = rng() % 1000;
+		return std::to_string(whole) + "." + std::to_string(frac);
+	}));
 	fp_row<float>("stof 9 digits", fill([&] { return to_s(static_cast<float>(static_cast<double>(rng() % 100000000) / 7.0), "%.9g"); }));
 	fp_row<float>("stof 25-40 digits", fill(digits(25, 40)));
 	// Text that never takes the fast path (white space, inf, nan) or sits at the top of the range.
-	fp_row<double>("stod \" 1.5\" (white space)", fill([&] { return " " + std::to_string(rng() % 100000) + "." + std::to_string(rng() % 1000); }));
+	fp_row<double>("stod \" 1.5\" (white space)", fill([&] {
+		const auto whole = rng() % 100000;
+		const auto frac = rng() % 1000;
+		return " " + std::to_string(whole) + "." + std::to_string(frac);
+	}));
 	fp_row<double>("stod inf, nan", fill([&] { static const char* t[] = {"inf", "-inf", "infinity", "nan", "-nan"}; return std::string(t[rng() % 5]); }));
 	fp_row<double>("stod near DBL_MAX", fill([&] { return "1.797693134862315" + std::to_string(rng() % 8) + "e308"; }));
-	fp_row<float>("stof \" 1.5\" (white space)", fill([&] { return " " + std::to_string(rng() % 100000) + "." + std::to_string(rng() % 1000); }));
+	fp_row<float>("stof \" 1.5\" (white space)", fill([&] {
+		const auto whole = rng() % 100000;
+		const auto frac = rng() % 1000;
+		return " " + std::to_string(whole) + "." + std::to_string(frac);
+	}));
 	fp_row<float>("stof inf, nan", fill([&] { static const char* t[] = {"inf", "-inf", "infinity", "nan", "-nan"}; return std::string(t[rng() % 5]); }));
 	fp_row<float>("stof near FLT_MAX", fill([&] { return "3.40282" + std::to_string(rng() % 4) + "e38"; }));
 	// Texts the 64-bit table cannot decide (exact halfway points) and the ones libc answers with ERANGE (subnormal, overflow,
 	// underflow): the exact path, with no libc call.
 	fp_row<double>("stod exact ties 2^52..2^53 + .5", fill([&] { return std::to_string((1ULL << 52) + rng() % (1ULL << 52)) + ".5"; }));
 	fp_row<double>("stod odd integers 2^53..2^54 (ties)", fill([&] { return std::to_string((1ULL << 53) + 2 * (rng() % (1ULL << 52)) + 1); }));
-	fp_row<double>("stod subnormal (ERANGE)", fill([&] { return std::to_string(1 + rng() % 9) + "." + std::to_string(rng() % 10000) + "e-" + std::to_string(310 + rng() % 13); }));
-	fp_row<double>("stod overflow, underflow (ERANGE)", fill([&] { return std::to_string(1 + rng() % 9) + "." + std::to_string(rng() % 10000) + "e" + (rng() & 1 ? "" : "-") + std::to_string(325 + rng() % 40); }));
+	fp_row<double>("stod subnormal (ERANGE)", fill([&] {
+		const auto lead = 1 + rng() % 9;
+		const auto frac = rng() % 10000;
+		const auto exp = 310 + rng() % 13;
+		return std::to_string(lead) + "." + std::to_string(frac) + "e-" + std::to_string(exp);
+	}));
+	fp_row<double>("stod overflow, underflow (ERANGE)", fill([&] {
+		const auto lead = 1 + rng() % 9;
+		const auto frac = rng() % 10000;
+		const auto sign = rng() & 1 ? "" : "-";
+		const auto exp = 325 + rng() % 40;
+		return std::to_string(lead) + "." + std::to_string(frac) + "e" + sign + std::to_string(exp);
+	}));
 	fp_row<float>("stof odd integers 2^24..2^25 (ties)", fill([&] { return std::to_string((1ULL << 24) + 2 * (rng() % (1ULL << 23)) + 1); }));
-	fp_row<float>("stof subnormal (ERANGE)", fill([&] { return std::to_string(1 + rng() % 9) + "." + std::to_string(rng() % 10000) + "e-" + std::to_string(40 + rng() % 5); }));
-	fp_row<float>("stof overflow (ERANGE)", fill([&] { return std::to_string(1 + rng() % 9) + "." + std::to_string(rng() % 10000) + "e" + std::to_string(39 + rng() % 7); }));
+	fp_row<float>("stof subnormal (ERANGE)", fill([&] {
+		const auto lead = 1 + rng() % 9;
+		const auto frac = rng() % 10000;
+		const auto exp = 40 + rng() % 5;
+		return std::to_string(lead) + "." + std::to_string(frac) + "e-" + std::to_string(exp);
+	}));
+	fp_row<float>("stof overflow (ERANGE)", fill([&] {
+		const auto lead = 1 + rng() % 9;
+		const auto frac = rng() % 10000;
+		const auto exp = 39 + rng() % 7;
+		return std::to_string(lead) + "." + std::to_string(frac) + "e" + std::to_string(exp);
+	}));
 	if (g_check) {
 		std::printf("libc reads %zu inputs differently from strict-stox\n", g_libc_differs);
 		return g_libc_differs != 0 ? 1 : 0;

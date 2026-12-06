@@ -351,7 +351,9 @@ static void midpoint_cases(std::uint64_t m, int e, std::mt19937_64& rng, Stats& 
 		}
 	}
 	for (auto& [digits, x10] : v) {
-		check_text(render(digits, x10, static_cast<int>(rng() % 3), (rng() & 1) != 0), sd, sf, api);
+		const auto style = static_cast<int>(rng() % 3);
+		const auto negative = (rng() & 1) != 0;
+		check_text(render(digits, x10, style, negative), sd, sf, api);
 	}
 }
 
@@ -440,7 +442,8 @@ static std::string fmt(std::mt19937_64& rng, R v) {
 static std::string random_decimal(std::mt19937_64& rng) {
 	std::string s;
 	if (rng() % 8 == 0) { s += '-'; }
-	const int nd = 1 + static_cast<int>(rng() % (rng() % 4 == 0 ? 30 : 19));
+	const auto draw = rng();
+	const int nd = 1 + static_cast<int>(draw % (rng() % 4 == 0 ? 30 : 19));
 	std::string digits;
 	for (int i = 0; i < nd; ++i) { digits += static_cast<char>('0' + rng() % 10); }
 	if (rng() % 5 == 0) { digits[0] = '0' + 1 + static_cast<char>(rng() % 9); }
@@ -479,7 +482,9 @@ static void random_work(std::uint64_t seed, long n, Stats& sd, Stats& sf, bool a
 			check_fast<double>(s, sd, false);
 		}
 		// "random" values in a plain range: ordinary numbers as people write them
-		const double u = std::ldexp(static_cast<double>(rng() >> 11), -static_cast<int>(rng() % 70));
+		const auto mantissa = static_cast<double>(rng() >> 11);
+		const auto exponent = -static_cast<int>(rng() % 70);
+		const double u = std::ldexp(mantissa, exponent);
 		check_fast<double>(fmt<double>(rng, u), sd, (i & 7) == 0);
 		const std::string r = random_decimal(rng);
 		check_fast<double>(r, sd, (i & 7) == 0);

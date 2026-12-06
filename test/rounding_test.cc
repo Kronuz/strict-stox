@@ -129,7 +129,11 @@ static std::vector<std::string> make_corpus() {
 		double d;
 		std::memcpy(&d, &u, 8);
 		if (!std::isfinite(d)) { continue; }
-		if (i % 4 == 0) { d = std::ldexp(static_cast<double>(rng() >> 11), -static_cast<int>(rng() % 70)); }
+		if (i % 4 == 0) {
+			const auto mantissa = static_cast<double>(rng() >> 11);
+			const auto exponent = -static_cast<int>(rng() % 70);
+			d = std::ldexp(mantissa, exponent);
+		}
 		if (i % 4 == 1) { d = static_cast<double>(static_cast<std::int64_t>(rng() % 2000000000) - 1000000000) / 1000.0; }
 		std::snprintf(b, sizeof b, i % 2 ? "%.17g" : "%.15g", d);
 		v.push_back(b);

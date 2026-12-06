@@ -544,9 +544,21 @@ struct Gen {
 		else if (k < 13) { u = (u & 0x800fffffffffffffULL) | (static_cast<std::uint64_t>(1023 - 40 + rng() % 80) << 52); }  // around 1
 		else if (k < 15) { u &= 0x800fffffffffffffULL; }                                                           // subnormal (or zero)
 		else if (k < 17) { u = (u & 0x800fffffffffffffULL) | (static_cast<std::uint64_t>((rng() & 1) ? 2046 - rng() % 3 : 1 + rng() % 3) << 52); }
-		else if (k < 18) { return std::ldexp(static_cast<double>(rng() >> 11), -static_cast<int>(rng() % 70)); }   // short mantissa
-		else if (k < 19) { return static_cast<double>(static_cast<std::int64_t>(rng() % 20000000000ULL) - 10000000000LL) / std::pow(10.0, static_cast<double>(rng() % 12)); }
-		else { return std::nextafter(std::pow(10.0, static_cast<double>(static_cast<int>(rng() % 600) - 300)), (rng() & 1) ? 1e308 : 0.0); }
+		else if (k < 18) {  // short mantissa
+			const auto mantissa = static_cast<double>(rng() >> 11);
+			const auto exponent = -static_cast<int>(rng() % 70);
+			return std::ldexp(mantissa, exponent);
+		}
+		else if (k < 19) {
+			const auto value = static_cast<double>(static_cast<std::int64_t>(rng() % 20000000000ULL) - 10000000000LL);
+			const auto scale = std::pow(10.0, static_cast<double>(rng() % 12));
+			return value / scale;
+		}
+		else {
+			const auto power = std::pow(10.0, static_cast<double>(static_cast<int>(rng() % 600) - 300));
+			const auto toward = (rng() & 1) ? 1e308 : 0.0;
+			return std::nextafter(power, toward);
+		}
 		double d;
 		std::memcpy(&d, &u, 8);
 		return std::isfinite(d) ? d : 1.5;
@@ -558,7 +570,11 @@ struct Gen {
 		else if (k < 7) { u = (u & 0x807fffffU) | (static_cast<std::uint32_t>(127 - 20 + rng() % 40) << 23); }
 		else if (k < 8) { u &= 0x807fffffU; }
 		else if (k < 9) { u = (u & 0x807fffffU) | (static_cast<std::uint32_t>((rng() & 1) ? 254 - rng() % 3 : 1 + rng() % 3) << 23); }
-		else { return static_cast<float>(static_cast<std::int64_t>(rng() % 2000000) - 1000000) / std::pow(10.0f, static_cast<float>(rng() % 6)); }
+		else {
+			const auto value = static_cast<float>(static_cast<std::int64_t>(rng() % 2000000) - 1000000);
+			const auto scale = std::pow(10.0f, static_cast<float>(rng() % 6));
+			return value / scale;
+		}
 		float f;
 		std::memcpy(&f, &u, 4);
 		return std::isfinite(f) ? f : 1.5f;
@@ -619,11 +635,19 @@ struct Gen {
 			case 3: return shortest(rand_double());
 			case 4: std::snprintf(b, sizeof b, "%.17e", rand_double()); return b;
 			case 5: {  // fixed notation of moderate numbers
-				const double d = std::ldexp(static_cast<double>(rng() >> 11), -static_cast<int>(rng() % 70)) * ((rng() & 1) ? 1.0 : -1.0);
+				const auto mantissa = static_cast<double>(rng() >> 11);
+				const auto exponent = -static_cast<int>(rng() % 70);
+				const auto sign = (rng() & 1) ? 1.0 : -1.0;
+				const double d = std::ldexp(mantissa, exponent) * sign;
 				std::snprintf(b, sizeof b, "%.*f", static_cast<int>(rng() % 19), std::fmod(d, 1e10));
 				return b;
 			}
-			case 6: std::snprintf(b, sizeof b, "%.*e", static_cast<int>(rng() % 20), rand_double()); return b;
+			case 6: {
+				const auto precision = static_cast<int>(rng() % 20);
+				const auto d = rand_double();
+				std::snprintf(b, sizeof b, "%.*e", precision, d);
+				return b;
+			}
 			case 7: {  // short prices and measures: d{1,8}.d{1,3}
 				std::string s = std::to_string(rng() % 100000000ULL);
 				s += '.';
@@ -646,7 +670,8 @@ struct Gen {
 				std::string s = (rng() & 1) ? "-" : "";
 				const int head = 1 + static_cast<int>(rng() % 25);
 				for (int i = 0; i < head; ++i) { s += static_cast<char>('0' + rng() % 10); }
-				const int tail = 1 + static_cast<int>(rng() % (rng() % 8 == 0 ? 800 : 60));
+				const auto draw = rng();
+				const int tail = 1 + static_cast<int>(draw % (rng() % 8 == 0 ? 800 : 60));
 				const unsigned kind = rng() % 3;
 				for (int i = 0; i < tail; ++i) { s += kind == 0 ? '0' : static_cast<char>('0' + rng() % 10); }
 				if (kind == 0 && (rng() & 1)) { s += '1'; }
